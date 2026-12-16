@@ -24,6 +24,7 @@ import image_service
 import image_store
 import voice_service
 import tts_service
+import voice_mode
 
 # ============================================================
 # RECURSIVE TEXT EXTRACTION  (unchanged backend logic)
@@ -4421,6 +4422,10 @@ if CHAT_AUDIO_SUPPORT:
     with st.container(key="micguard"):
         run_page_script(MIC_GUARD_JS)
 
+# Voice mode: the waveform button + full-screen orb (hands-free conversation)
+with st.container(key="micguard_voice"):
+    run_page_script(voice_mode.CONTROLLER_LOADER)
+
 submission = st.chat_input("Ask anything...", **_chat_input_options)
 
 prompt = ""
@@ -4461,6 +4466,10 @@ if submission:
                     "closer to the microphone and try again.",
                     icon="\U0001F3A4",
                 )
+
+# A message sent from Voice mode carries an invisible marker: remove it and
+# remember that this turn must be answered by voice.
+prompt, _voice_turn = voice_mode.split_tag(prompt)
 
 # ============================================================
 # GENERATING A REPLY  (shared by: new message, edit, try again,
@@ -4626,7 +4635,7 @@ def founder_image():
     return None
 
 
-def generate_reply(conv, prompt, placeholder, images=None):
+def generate_reply(conv, prompt, placeholder, images=None, voice=False):
     """Answer the last user message into `placeholder`.
 
     Decides what the user wants:
@@ -4676,8 +4685,12 @@ def generate_reply(conv, prompt, placeholder, images=None):
         if st.session_state.session_docs:
             paint_status("Searching your documents&hellip;")
 
+        agent_text = build_agent_prompt(prompt)
+        if voice:
+            agent_text = voice_mode.agent_prompt(agent_text)
+
         reply = run_agent(
-            build_agent_prompt(prompt),
+            agent_text,
             conv["thread_id"],
             on_text=paint_text,
             on_status=paint_status,
@@ -4840,8 +4853,15 @@ if prompt or attached_files:
             # Runs the deep agent in-process (no FastAPI). Each chat keeps
             # its own thread_id so separate chats keep separate memory.
             bot_reply, reply_failed, out_images = generate_reply(
-                active_conv, prompt, thinking_placeholder, images=image_dicts
+                active_conv, prompt, thinking_placeholder,
+                images=image_dicts, voice=_voice_turn,
             )
+
+            if _voice_turn:
+                # spoken on the next run (the page redraws right after this)
+                st.session_state.voice_speak = voice_mode.build_payload(
+                    bot_reply, strip_markdown_for_speech, cached_speech
+                )
 
             thinking_placeholder.markdown(
                 render_error_html(bot_reply)
@@ -4866,3 +4886,9 @@ st.markdown(
         """,
         unsafe_allow_html=True,
     )
+
+# Voice mode: hand the answer to the orb so the browser speaks it
+_voice_payload = st.session_state.pop("voice_speak", None)
+if _voice_payload:
+    with st.container(key="micguard_voice_speak"):
+        run_page_script(voice_mode.speak_script(_voice_payload))
