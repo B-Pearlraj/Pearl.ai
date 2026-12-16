@@ -57,14 +57,57 @@ VOICE_HINT = (
 )
 
 
+LANG_NAMES = {
+    "en": "English", "ta": "Tamil", "hi": "Hindi",
+    "te": "Telugu", "kn": "Kannada", "ml": "Malayalam",
+}
+
+_CLIP_NAME = re.compile(r"voice-\d+-([a-z]+)-([01])\.wav$", re.I)
+
+
+def clip_settings(filename: str):
+    """voice-<time>-<lang>-<bv>.wav -> (lang code or "", browser_has_voice).
+    The page puts the chosen language into the file name."""
+    m = _CLIP_NAME.search(filename or "")
+    if not m:
+        return "", False
+    lang = m.group(1).lower()
+    return (lang if lang in LANG_NAMES else ""), m.group(2) == "1"
+
+
+def voice_hint(lang: str = "") -> str:
+    name = LANG_NAMES.get(lang or "")
+    if not name:
+        return VOICE_HINT
+    return (
+        "\n\n[VOICE CONVERSATION] The user is talking to you by voice and your "
+        "answer will be read aloud. The user chose %s: ALWAYS reply in %s, "
+        "written in its own script, even if a few words are English (keep "
+        "technical words in English). Use 1 to 4 short, natural, spoken "
+        "sentences. No markdown, no bullet points, no emojis, no URLs and no "
+        "code. If more detail is needed, give the key point and offer to "
+        "continue." % (name, name)
+    )
+
+
 # ------------------------------------------------------------------
 # Python side
 # ------------------------------------------------------------------
 
-def transcribe_clip(data: bytes, transcribe_fn):
-    """Recording -> (text, failed). `failed` is True only on a real error."""
+def transcribe_clip(data: bytes, transcribe_fn, lang: str = ""):
+    """Recording -> (text, failed). `failed` is True only on a real error.
+    With a chosen language the model does not have to guess it."""
     try:
-        text = (transcribe_fn(data, "audio/wav") or "").strip()
+        text = ""
+        name = LANG_NAMES.get(lang or "")
+        if name:
+            try:
+                text = transcribe_fn(data, "audio/wav", language=name)
+            except TypeError:                     # transcribe() has no such option
+                text = transcribe_fn(data, "audio/wav")
+        else:
+            text = transcribe_fn(data, "audio/wav")
+        text = (text or "").strip()
     except Exception as exc:
         print(f"[voice-mode] transcription failed: {exc}")
         return "", True
@@ -73,8 +116,8 @@ def transcribe_clip(data: bytes, transcribe_fn):
     return text, False
 
 
-def agent_prompt(prompt: str) -> str:
-    return prompt + VOICE_HINT
+def agent_prompt(prompt: str, lang: str = "") -> str:
+    return prompt + voice_hint(lang)
 
 
 def _shorten(text: str, limit: int = MAX_SPOKEN_CHARS) -> str:
@@ -155,7 +198,9 @@ class SpokenStream:
     NEXT_MIN = 70       # later chunks are a bit longer (smoother speech)
     HARD_MAX = 220
 
-    def __init__(self, strip_fn, synth_fn, push_fn):
+    def __init__(self, strip_fn, synth_fn, push_fn, lang="", browser_voice=False):
+        self.lang = lang or ""
+        self._browser_voice = bool(browser_voice)   # the device can speak this language
         self.id = uuid.uuid4().hex
         self._strip = strip_fn
         self._synth = synth_fn
@@ -254,7 +299,7 @@ class SpokenStream:
                 return
         self._spoken += len(text)
         audio = ""
-        if tts_service.prefers_server_voice(text):
+        if not self._browser_voice and tts_service.prefers_server_voice(text):
             try:
                 wav, _ = self._synth(text)
                 audio = base64.b64encode(wav).decode("ascii")
@@ -340,7 +385,7 @@ def _history_tuples(history, limit=8):
     return out
 
 
-def fast_reply(prompt: str, history, on_text):
+def fast_reply(prompt: str, history, on_text, lang: str = ""):
     """
     Quick streamed answer from a small model.
     Returns the reply text, or None when the full agent must answer (needs
@@ -351,7 +396,7 @@ def fast_reply(prompt: str, history, on_text):
         return None
 
     messages = (
-        [("system", FAST_SYSTEM + VOICE_HINT)]
+        [("system", FAST_SYSTEM + voice_hint(lang))]
         + _history_tuples(history)
         + [("human", prompt)]
     )
@@ -491,6 +536,14 @@ _CONTROLLER_JS = r"""
     '#pv-text{margin-top:4px;max-width:88%;font-size:13px;line-height:1.45;color:#8f98c4;',
     'display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}',
     '#pv-text:empty{display:none;}',
+    '#pv-langw{position:relative;margin-top:10px;pointer-events:auto;}',
+    '#pv-langw::after{content:"\\25BE";position:absolute;right:14px;top:50%;transform:translateY(-50%);',
+    'color:#9aa3d6;font-size:12px;pointer-events:none;}',
+    '#pv-lang{appearance:none;-webkit-appearance:none;background:rgba(255,255,255,.06);color:#fff;',
+    'border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:7px 34px 7px 16px;',
+    'font:600 13px inherit;font-family:inherit;cursor:pointer;outline:none;}',
+    '#pv-lang:focus{border-color:#a855f7;}',
+    '#pv-lang option{color:#0b1030;background:#fff;}',
     '#pv-fb{display:flex;gap:12px;margin-top:10px;pointer-events:auto;}',
     '#pv-fb:empty{display:none;}'
   ].join('');
@@ -532,13 +585,27 @@ _CONTROLLER_JS = r"""
   panel.innerHTML =
     '<div id="pv-breath"><div id="pv-glow"></div><div id="pv-orb" role="button" aria-label="Pearl">' +
     '<i class="a"></i><i class="b"></i><i class="c"></i></div></div>' +
-    '<div id="pv-status"></div><div id="pv-text"></div><div id="pv-fb"></div>';
+    '<div id="pv-status"></div><div id="pv-text"></div>' +
+    '<div id="pv-langw"><select id="pv-lang" aria-label="Voice language">' +
+    '<option value="en">English</option><option value="ta">\u0BA4\u0BAE\u0BBF\u0BB4\u0BCD (Tamil)</option>' +
+    '<option value="hi">\u0939\u093F\u0928\u094D\u0926\u0940 (Hindi)</option>' +
+    '<option value="te">\u0C24\u0C46\u0C32\u0C41\u0C17\u0C41 (Telugu)</option>' +
+    '<option value="kn">\u0C95\u0CA8\u0CCD\u0CA8\u0CA1 (Kannada)</option>' +
+    '<option value="ml">\u0D2E\u0D32\u0D2F\u0D3E\u0D33\u0D02 (Malayalam)</option>' +
+    '<option value="">Auto-detect</option></select></div><div id="pv-fb"></div>';
   D.body.appendChild(panel);
 
   var orb = panel.querySelector('#pv-orb');
   var stEl = panel.querySelector('#pv-status');
   var txEl = panel.querySelector('#pv-text');
   var fb = panel.querySelector('#pv-fb');
+  var langSel = panel.querySelector('#pv-lang');
+  var LANG_CODES = { en: 'en-IN', ta: 'ta-IN', hi: 'hi-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN' };
+  try { var saved = W.localStorage.getItem('pearlVoiceLang'); if (saved !== null) langSel.value = saved; } catch (e) {}
+  if (langSel.selectedIndex < 0) langSel.value = 'en';
+  langSel.addEventListener('change', function () {
+    try { W.localStorage.setItem('pearlVoiceLang', langSel.value); } catch (e) {}
+  });
 
   var LABELS = {
     idle: '', listening: 'Listening\u2026', hearing: 'Listening\u2026', thinking: 'Thinking\u2026',
@@ -759,7 +826,9 @@ _CONTROLLER_JS = r"""
     if (!inp) { setStatus('paused', 'The voice upload box was not found. Please refresh the page.'); return false; }
     try {
       var dt = new W.DataTransfer();
-      dt.items.add(new W.File([blob], 'voice-' + Date.now() + '.wav', { type: 'audio/wav' }));
+      var lg = langSel.value || 'auto';
+      var bv = (lg === 'en') ? 1 : ((LANG_CODES[lg] && pickVoice(LANG_CODES[lg])) ? 1 : 0);
+      dt.items.add(new W.File([blob], 'voice-' + Date.now() + '-' + lg + '-' + bv + '.wav', { type: 'audio/wav' }));
       inp.files = dt.files;
       inp.dispatchEvent(new W.Event('change', { bubbles: true }));
       return true;
@@ -993,7 +1062,7 @@ _CONTROLLER_JS = r"""
 })();
 """
 
-VOICE_VERSION = 5
+VOICE_VERSION = 6
 
 
 def _controller_code() -> str:
