@@ -1,0 +1,139 @@
+--- app_old.py	2026-12-16 05:51:48.985427459 +0000
++++ app.py	2026-12-16 05:53:55.030920382 +0000
+@@ -4422,9 +4422,10 @@
+     with st.container(key="micguard"):
+         run_page_script(MIC_GUARD_JS)
+ 
+-# Voice mode: the waveform button + full-screen voice screen. The recordings
+-# arrive through a hidden upload box (the keys contain "micguard", so the
+-# existing CSS keeps both containers invisible).
++# Voice mode: the waveform button + the orb that floats above the chat box.
++# Recordings travel through a hidden upload box. It is NOT something the
++# visitor uses (the chat box "+" button stays the only place to attach
++# files); voice_mode.py also hides it with its own CSS, so it never shows.
+ with st.container(key="micguard_voice"):
+     run_page_script(voice_mode.CONTROLLER_LOADER)
+ with st.container(key="micguard_voice_up"):
+@@ -4432,6 +4433,15 @@
+         "Voice clip", type=["wav"], key="pearl_voice_clip",
+         label_visibility="collapsed",
+     )
++# Hidden output area: every spoken sentence is added here while the answer
++# is still being written (each one is its own invisible element).
++with st.container(key="micguard_voice_speak"):
++    _voice_out = st.container()
++
++
++def _voice_push(payload):
++    with _voice_out:
++        run_page_script(voice_mode.speak_script(payload))
+ 
+ submission = st.chat_input("Ask anything...", **_chat_input_options)
+ 
+@@ -4477,6 +4487,7 @@
+ # Voice mode: a new recording from the voice screen -> text (the language is
+ # detected by Gemini) and this turn will be answered by voice.
+ _voice_turn = False
++_voice_stream = None
+ if _voice_clip is not None and not (prompt or attached_files):
+     _clip_id = getattr(_voice_clip, "file_id", None) or f"{_voice_clip.name}:{_voice_clip.size}"
+     if _clip_id != st.session_state.get("voice_last_clip"):
+@@ -4488,6 +4499,9 @@
+                 )
+         if _heard:
+             prompt, _voice_turn = _heard, True
++            _voice_stream = voice_mode.SpokenStream(
++                strip_markdown_for_speech, cached_speech, _voice_push
++            )
+         else:
+             st.session_state.voice_speak = voice_mode.empty_payload(
+                 "Sorry, I could not hear that clearly. Please say it again."
+@@ -4658,7 +4672,7 @@
+     return None
+ 
+ 
+-def generate_reply(conv, prompt, placeholder, images=None, voice=False):
++def generate_reply(conv, prompt, placeholder, images=None, voice=None):
+     """Answer the last user message into `placeholder`.
+ 
+     Decides what the user wants:
+@@ -4694,6 +4708,8 @@
+             render_message_html("assistant", text + " ▌"),
+             unsafe_allow_html=True,
+         )
++        if voice is not None:
++            voice.feed(text)      # speak each sentence as soon as it is written
+ 
+     def paint_status(message):
+         placeholder.markdown(render_thinking_html(message), unsafe_allow_html=True)
+@@ -4708,8 +4724,25 @@
+         if st.session_state.session_docs:
+             paint_status("Searching your documents&hellip;")
+ 
++        # VOICE: simple questions get a quick answer from a small model (no
++        # agent, no tools). Anything that needs the web or the visitor's
++        # documents returns None here and goes to the full agent below.
++        if voice is not None and not images and not st.session_state.session_docs:
++            try:
++                quick = voice_mode.fast_reply(
++                    prompt,
++                    history_payload(conv["messages"][:-1]),
++                    paint_text,
++                )
++            except Exception as exc:
++                print(f"[voice-mode] fast reply failed: {exc}")
++                quick = None
++            if quick:
++                reset_thread(conv)   # the agent's memory does not contain this turn
++                return quick, False, []
++
+         agent_text = build_agent_prompt(prompt)
+-        if voice:
++        if voice is not None:
+             agent_text = voice_mode.agent_prompt(agent_text)
+ 
+         reply = run_agent(
+@@ -4877,21 +4910,24 @@
+             # its own thread_id so separate chats keep separate memory.
+             bot_reply, reply_failed, out_images = generate_reply(
+                 active_conv, prompt, thinking_placeholder,
+-                images=image_dicts, voice=_voice_turn,
++                images=image_dicts, voice=_voice_stream,
+             )
+ 
+-            if _voice_turn:
+-                # spoken on the next run (the page redraws right after this)
+-                st.session_state.voice_speak = voice_mode.build_payload(
+-                    bot_reply, strip_markdown_for_speech, cached_speech
+-                )
+-
+             thinking_placeholder.markdown(
+                 render_error_html(bot_reply)
+                 if reply_failed
+                 else render_message_html("assistant", bot_reply),
+                 unsafe_allow_html=True,
+             )
++
++            if _voice_stream is not None:
++                # speak whatever is left, then keep the full answer so the
++                # page can play it again after the redraw (the browser skips
++                # what it has already said)
++                st.session_state.voice_speak = _voice_stream.finish(
++                    "Sorry, something went wrong. Please try again."
++                    if reply_failed else bot_reply
++                )
+             active_conv["messages"].append(
+                 make_assistant_message(bot_reply, images=out_images)
+             )
+@@ -4910,8 +4946,8 @@
+         unsafe_allow_html=True,
+     )
+ 
+-# Voice mode: hand the answer to the voice screen so the browser speaks it
++# Voice mode: after the redraw, hand the finished answer to the page once
++# more (safety net: anything not spoken yet is spoken now, the rest is skipped)
+ _voice_payload = st.session_state.pop("voice_speak", None)
+ if _voice_payload:
+-    with st.container(key="micguard_voice_speak"):
+-        run_page_script(voice_mode.speak_script(_voice_payload))
++    _voice_push(_voice_payload)
