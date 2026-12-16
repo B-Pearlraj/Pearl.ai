@@ -4422,9 +4422,16 @@ if CHAT_AUDIO_SUPPORT:
     with st.container(key="micguard"):
         run_page_script(MIC_GUARD_JS)
 
-# Voice mode: the waveform button + full-screen orb (hands-free conversation)
+# Voice mode: the waveform button + full-screen voice screen. The recordings
+# arrive through a hidden upload box (the keys contain "micguard", so the
+# existing CSS keeps both containers invisible).
 with st.container(key="micguard_voice"):
     run_page_script(voice_mode.CONTROLLER_LOADER)
+with st.container(key="micguard_voice_up"):
+    _voice_clip = st.file_uploader(
+        "Voice clip", type=["wav"], key="pearl_voice_clip",
+        label_visibility="collapsed",
+    )
 
 submission = st.chat_input("Ask anything...", **_chat_input_options)
 
@@ -4467,9 +4474,25 @@ if submission:
                     icon="\U0001F3A4",
                 )
 
-# A message sent from Voice mode carries an invisible marker: remove it and
-# remember that this turn must be answered by voice.
-prompt, _voice_turn = voice_mode.split_tag(prompt)
+# Voice mode: a new recording from the voice screen -> text (the language is
+# detected by Gemini) and this turn will be answered by voice.
+_voice_turn = False
+if _voice_clip is not None and not (prompt or attached_files):
+    _clip_id = getattr(_voice_clip, "file_id", None) or f"{_voice_clip.name}:{_voice_clip.size}"
+    if _clip_id != st.session_state.get("voice_last_clip"):
+        st.session_state.voice_last_clip = _clip_id
+        with chat_container:
+            with st.spinner("Listening\u2026"):
+                _heard, _failed = voice_mode.transcribe_clip(
+                    _voice_clip.getvalue(), voice_service.transcribe
+                )
+        if _heard:
+            prompt, _voice_turn = _heard, True
+        else:
+            st.session_state.voice_speak = voice_mode.empty_payload(
+                "Sorry, I could not hear that clearly. Please say it again."
+                if _failed else ""
+            )
 
 # ============================================================
 # GENERATING A REPLY  (shared by: new message, edit, try again,
@@ -4887,7 +4910,7 @@ st.markdown(
         unsafe_allow_html=True,
     )
 
-# Voice mode: hand the answer to the orb so the browser speaks it
+# Voice mode: hand the answer to the voice screen so the browser speaks it
 _voice_payload = st.session_state.pop("voice_speak", None)
 if _voice_payload:
     with st.container(key="micguard_voice_speak"):
