@@ -1,5 +1,5 @@
 --- app_old.py	2026-12-16 05:51:48.985427459 +0000
-+++ app.py	2026-12-16 06:21:33.938700146 +0000
++++ app.py	2026-12-16 05:53:55.030920382 +0000
 @@ -4422,9 +4422,10 @@
      with st.container(key="micguard"):
          run_page_script(MIC_GUARD_JS)
@@ -30,7 +30,7 @@
  
  submission = st.chat_input("Ask anything...", **_chat_input_options)
  
-@@ -4477,17 +4487,23 @@
+@@ -4477,6 +4487,7 @@
  # Voice mode: a new recording from the voice screen -> text (the language is
  # detected by Gemini) and this turn will be answered by voice.
  _voice_turn = False
@@ -38,24 +38,17 @@
  if _voice_clip is not None and not (prompt or attached_files):
      _clip_id = getattr(_voice_clip, "file_id", None) or f"{_voice_clip.name}:{_voice_clip.size}"
      if _clip_id != st.session_state.get("voice_last_clip"):
-         st.session_state.voice_last_clip = _clip_id
-+        _vlang, _vbrowser = voice_mode.clip_settings(_voice_clip.name)
-         with chat_container:
-             with st.spinner("Listening\u2026"):
-                 _heard, _failed = voice_mode.transcribe_clip(
--                    _voice_clip.getvalue(), voice_service.transcribe
-+                    _voice_clip.getvalue(), voice_service.transcribe, _vlang
+@@ -4488,6 +4499,9 @@
                  )
          if _heard:
              prompt, _voice_turn = _heard, True
 +            _voice_stream = voice_mode.SpokenStream(
-+                strip_markdown_for_speech, cached_speech, _voice_push,
-+                lang=_vlang, browser_voice=_vbrowser,
++                strip_markdown_for_speech, cached_speech, _voice_push
 +            )
          else:
              st.session_state.voice_speak = voice_mode.empty_payload(
                  "Sorry, I could not hear that clearly. Please say it again."
-@@ -4658,7 +4674,7 @@
+@@ -4658,7 +4672,7 @@
      return None
  
  
@@ -64,7 +57,7 @@
      """Answer the last user message into `placeholder`.
  
      Decides what the user wants:
-@@ -4694,6 +4710,8 @@
+@@ -4694,6 +4708,8 @@
              render_message_html("assistant", text + " ▌"),
              unsafe_allow_html=True,
          )
@@ -73,7 +66,7 @@
  
      def paint_status(message):
          placeholder.markdown(render_thinking_html(message), unsafe_allow_html=True)
-@@ -4708,9 +4726,27 @@
+@@ -4708,8 +4724,25 @@
          if st.session_state.session_docs:
              paint_status("Searching your documents&hellip;")
  
@@ -86,7 +79,6 @@
 +                    prompt,
 +                    history_payload(conv["messages"][:-1]),
 +                    paint_text,
-+                    voice.lang,
 +                )
 +            except Exception as exc:
 +                print(f"[voice-mode] fast reply failed: {exc}")
@@ -97,13 +89,11 @@
 +
          agent_text = build_agent_prompt(prompt)
 -        if voice:
--            agent_text = voice_mode.agent_prompt(agent_text)
 +        if voice is not None:
-+            agent_text = voice_mode.agent_prompt(agent_text, voice.lang)
+             agent_text = voice_mode.agent_prompt(agent_text)
  
          reply = run_agent(
-             agent_text,
-@@ -4877,21 +4913,24 @@
+@@ -4877,21 +4910,24 @@
              # its own thread_id so separate chats keep separate memory.
              bot_reply, reply_failed, out_images = generate_reply(
                  active_conv, prompt, thinking_placeholder,
@@ -135,7 +125,7 @@
              active_conv["messages"].append(
                  make_assistant_message(bot_reply, images=out_images)
              )
-@@ -4910,8 +4949,8 @@
+@@ -4910,8 +4946,8 @@
          unsafe_allow_html=True,
      )
  

@@ -4492,17 +4492,15 @@ if _voice_clip is not None and not (prompt or attached_files):
     _clip_id = getattr(_voice_clip, "file_id", None) or f"{_voice_clip.name}:{_voice_clip.size}"
     if _clip_id != st.session_state.get("voice_last_clip"):
         st.session_state.voice_last_clip = _clip_id
-        _vlang, _vbrowser = voice_mode.clip_settings(_voice_clip.name)
         with chat_container:
             with st.spinner("Listening\u2026"):
                 _heard, _failed = voice_mode.transcribe_clip(
-                    _voice_clip.getvalue(), voice_service.transcribe, _vlang
+                    _voice_clip.getvalue(), voice_service.transcribe
                 )
         if _heard:
             prompt, _voice_turn = _heard, True
             _voice_stream = voice_mode.SpokenStream(
-                strip_markdown_for_speech, cached_speech, _voice_push,
-                lang=_vlang, browser_voice=_vbrowser,
+                strip_markdown_for_speech, cached_speech, _voice_push
             )
         else:
             st.session_state.voice_speak = voice_mode.empty_payload(
@@ -4735,7 +4733,6 @@ def generate_reply(conv, prompt, placeholder, images=None, voice=None):
                     prompt,
                     history_payload(conv["messages"][:-1]),
                     paint_text,
-                    voice.lang,
                 )
             except Exception as exc:
                 print(f"[voice-mode] fast reply failed: {exc}")
@@ -4746,7 +4743,7 @@ def generate_reply(conv, prompt, placeholder, images=None, voice=None):
 
         agent_text = build_agent_prompt(prompt)
         if voice is not None:
-            agent_text = voice_mode.agent_prompt(agent_text, voice.lang)
+            agent_text = voice_mode.agent_prompt(agent_text)
 
         reply = run_agent(
             agent_text,
