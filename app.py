@@ -1971,6 +1971,20 @@ div[data-testid="stChatInput"] button[data-testid="stChatInputApproveButton"]{
   box-shadow:0 10px 30px rgba(0,0,0,0.35);
 }
 
+/* normal (chat) size: the file stays full-size, only the display is small */
+[class*="st-key-sharp_"],
+[class*="st-key-sharp_"] [data-testid="stElementContainer"]:has([data-testid="stImage"]),
+[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])),
+[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])) [data-testid="stImage"],
+[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])) img{
+  width:var(--pearl-w) !important;
+  max-width:100% !important;
+  height:auto !important;
+}
+[class*="st-key-sharp_"] [data-testid="stElementContainer"]:has(style){
+  display:none;
+}
+
 /* the avatar sits to the left of the picture, level with its top edge */
 [class*="st-key-imgcard_asst_"] [data-testid="stElementContainer"]:has(.pearl-img-avatar){
   position:static;
@@ -3465,6 +3479,33 @@ def _display_width(data, max_w=560, max_h=460):
         return 380
 
 
+def show_sharp_image(data, mime, width, key):
+    """Show a picture `width` px wide, but send the FULL-SIZE file.
+
+    st.image(width=260) shrinks the file itself to 260px, so full screen looks
+    blurry. Here Streamlit gets the natural width (no resizing) and CSS sets
+    the size on the page.
+    """
+    try:
+        import io
+        from PIL import Image
+
+        natural = Image.open(io.BytesIO(data)).size[0]
+    except Exception:
+        natural = width
+
+    with st.container(key=key):
+        st.markdown(
+            f"<style>.st-key-{key}{{--pearl-w:{int(width)}px}}</style>",
+            unsafe_allow_html=True,
+        )
+        st.image(
+            data,
+            width=max(int(natural), int(width)),
+            output_format="JPEG" if mime == "image/jpeg" else "PNG",
+        )
+
+
 def render_message_images(conv_id, idx, msg):
     """Pictures attached to (or created for) a message.
 
@@ -3487,7 +3528,7 @@ def render_message_images(conv_id, idx, msg):
                         '<div class="pearl-avatar assistant pearl-img-avatar"></div>',
                         unsafe_allow_html=True,
                     )
-                st.image(img["data"], width=width)
+                show_sharp_image(img["data"], img.get("mime"), width, f"sharp_{tag}")
                 if is_founder:
                     continue
                 st.download_button(
@@ -3501,7 +3542,7 @@ def render_message_images(conv_id, idx, msg):
                 )
         else:
             with st.container(key=f"imgcard_user_{tag}"):
-                st.image(img["data"], width=width)
+                show_sharp_image(img["data"], img.get("mime"), width, f"sharp_{tag}")
 
 
 def render_history(conv_id, conv):
@@ -4133,7 +4174,7 @@ with st.sidebar:
             if _view_id:
                 _item = image_store.get_image(_view_id, st.session_state.visitor_id)
                 if _item:
-                    st.image(_item["data"], width=240)
+                    show_sharp_image(_item["data"], _item["mime"], 240, f"sharp_gallery_{_item['id']}")
                     _ext = {"image/png": "png", "image/webp": "webp"}.get(_item["mime"], "jpg")
                     st.download_button(
                         "⬇  Download",
@@ -4880,8 +4921,8 @@ if prompt or attached_files:
         user_placeholder.markdown(
             render_message_html("user", prompt, file_results), unsafe_allow_html=True
         )
-        for _img in image_dicts:
-            st.image(_img["data"], width=300)
+        for _n, _img in enumerate(image_dicts):
+            show_sharp_image(_img["data"], _img.get("mime"), 300, f"sharp_new_{_n}")
 
         thinking_placeholder = st.empty()
 
