@@ -4596,7 +4596,7 @@ def generate_image_reply(conv, prompt, placeholder, intent, images, previous):
 #   photo can be shown with it.
 # ------------------------------------------------------------
 
-_FOUNDER_IMAGE_FILES = ("Face-PTS.png", "Un-Background-Face-PTS.png")
+_FOUNDER_IMAGE_FILES = ("Founder-PTS.png")
 FOUNDER_URL = "https://pearltechlab.onrender.com"   # opens when "Muthuraj" is clicked
 
 _IDENTITY_PATTERNS = [
