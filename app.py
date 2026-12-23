@@ -1971,20 +1971,6 @@ div[data-testid="stChatInput"] button[data-testid="stChatInputApproveButton"]{
   box-shadow:0 10px 30px rgba(0,0,0,0.35);
 }
 
-/* normal (chat) size: the file stays full-size, only the display is small */
-[class*="st-key-sharp_"],
-[class*="st-key-sharp_"] [data-testid="stElementContainer"]:has([data-testid="stImage"]),
-[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])),
-[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])) [data-testid="stImage"],
-[class*="st-key-sharp_"] [data-testid="stFullScreenFrame"]:not(:has([aria-label*="Close"])) img{
-  width:var(--pearl-w) !important;
-  max-width:100% !important;
-  height:auto !important;
-}
-[class*="st-key-sharp_"] [data-testid="stElementContainer"]:has(style){
-  display:none;
-}
-
 /* the avatar sits to the left of the picture, level with its top edge */
 [class*="st-key-imgcard_asst_"] [data-testid="stElementContainer"]:has(.pearl-img-avatar){
   position:static;
@@ -3480,30 +3466,113 @@ def _display_width(data, max_w=560, max_h=460):
 
 
 def show_sharp_image(data, mime, width, key):
-    """Show a picture `width` px wide, but send the FULL-SIZE file.
+    """Picture at `width` px in the chat; click it for a FULL-SCREEN viewer.
 
-    st.image(width=260) shrinks the file itself to 260px, so full screen looks
-    blurry. Here Streamlit gets the natural width (no resizing) and CSS sets
-    the size on the page.
+    The original file is used as it is (no shrinking). The viewer fits the
+    picture to the whole screen, and you can zoom (wheel / + / -) and drag.
+    Esc, the X button, or a click on the dark area closes it.
     """
+    mime = mime or "image/png"
+    b64 = base64.b64encode(data).decode("ascii")
     try:
         import io
         from PIL import Image
 
-        natural = Image.open(io.BytesIO(data)).size[0]
+        iw, ih = Image.open(io.BytesIO(data)).size
     except Exception:
-        natural = width
+        iw, ih = 4, 5
+    height = int(width * ih / max(iw, 1))
 
-    with st.container(key=key):
-        st.markdown(
-            f"<style>.st-key-{key}{{--pearl-w:{int(width)}px}}</style>",
-            unsafe_allow_html=True,
-        )
-        st.image(
-            data,
-            width=max(int(natural), int(width)),
-            output_format="JPEG" if mime == "image/jpeg" else "PNG",
-        )
+    page = """<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0;background:transparent;overflow:hidden}
+#t{display:block;border-radius:18px;cursor:zoom-in;
+   border:1px solid rgba(148,163,184,.18);box-shadow:0 10px 30px rgba(0,0,0,.35);
+}
+</style></head><body>
+<canvas id="t" title="Click to view full screen"></canvas>
+<img id="src" src="data:__M__;base64,__B__" alt="photo" style="display:none">
+<script>
+(function(){
+  var srcImg = document.getElementById('src');
+  var src = srcImg.src;
+  var cv = document.getElementById('t');
+  var P = window.parent, D = P.document;
+  function paint(){
+    var dpr = Math.max(1, Math.min(3, (P.devicePixelRatio || 1)));
+    var W = __W__, H = __H__;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = '100%'; cv.style.maxWidth = W + 'px'; cv.style.height = 'auto';
+    var c = cv.getContext('2d');
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+    // step the size down by halves: much sharper than one big jump
+    var cur = document.createElement('canvas');
+    cur.width = srcImg.naturalWidth; cur.height = srcImg.naturalHeight;
+    cur.getContext('2d').drawImage(srcImg, 0, 0);
+    while (cur.width / 2 > cv.width){
+      var n = document.createElement('canvas');
+      n.width = Math.round(cur.width / 2); n.height = Math.round(cur.height / 2);
+      var nc = n.getContext('2d'); nc.imageSmoothingQuality = 'high';
+      nc.drawImage(cur, 0, 0, n.width, n.height); cur = n;
+    }
+    c.drawImage(cur, 0, 0, cv.width, cv.height);
+  }
+  if (srcImg.complete) paint(); else srcImg.onload = paint;
+  var VID = 'pearl-viewer-__K__'; var old = D.getElementById(VID); if (old) old.remove();
+  var st = D.getElementById('pearl-viewer-style-2');
+  if (!st){
+    st = D.createElement('style'); st.id = 'pearl-viewer-style-2';
+    st.textContent =
+      '.pearl-viewer{position:fixed;inset:0;z-index:2147483000;background:rgba(3,6,16,.96);' +
+      'display:none;align-items:center;justify-content:center;overflow:hidden;touch-action:none}' +
+      '.pearl-viewer.on{display:flex}' +
+      '.pearl-viewer img{max-width:96vw;max-height:94vh;width:auto;height:auto;object-fit:contain;' +
+      'image-rendering:auto;user-select:none;-webkit-user-drag:none;cursor:grab;' +
+      'transition:transform .12s ease-out;box-shadow:0 20px 80px rgba(0,0,0,.6);border-radius:6px}' +
+      '.pearl-viewer img.drag{cursor:grabbing;transition:none}' +
+      '.pearl-viewer .pv-bar{position:fixed;top:14px;right:14px;display:flex;gap:8px;z-index:2}' +
+      '.pearl-viewer .pv-bar button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);' +
+      'background:rgba(20,26,48,.85);color:#fff;font-size:22px;line-height:1;cursor:pointer}' +
+      '.pearl-viewer .pv-bar button:hover{background:rgba(99,102,241,.9)}';
+    D.head.appendChild(st);
+  }
+  var v = D.createElement('div'); v.id = VID; v.className = 'pearl-viewer';
+  window.addEventListener('pagehide', function(){ v.remove(); D.removeEventListener('keydown', onKey); });
+  v.innerHTML = '<div class="pv-bar"><button data-a="in" title="Zoom in">+</button>' +
+    '<button data-a="out" title="Zoom out">&minus;</button>' +
+    '<button data-a="reset" title="Fit to screen">&#9635;</button>' +
+    '<button data-a="x" title="Close (Esc)">&times;</button></div><img alt="photo">';
+  D.body.appendChild(v);
+  var im = v.querySelector('img'); im.src = src;
+  var z = 1, x = 0, y = 0;
+  function apply(){ im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + z + ')'; }
+  function reset(){ z = 1; x = 0; y = 0; apply(); }
+  function zoom(f){ z = Math.min(8, Math.max(1, z * f)); if (z === 1){ x = 0; y = 0; } apply(); }
+  function open(){ reset(); v.classList.add('on'); }
+  function close(){ v.classList.remove('on'); }
+  cv.addEventListener('click', open);
+  v.addEventListener('click', function(e){
+    var a = e.target.getAttribute && e.target.getAttribute('data-a');
+    if (a === 'in') zoom(1.4); else if (a === 'out') zoom(1/1.4);
+    else if (a === 'reset') reset(); else if (a === 'x' || e.target === v) close();
+  });
+  v.addEventListener('wheel', function(e){ e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1/1.15); }, {passive:false});
+  im.addEventListener('dblclick', function(){ if (z > 1) reset(); else { z = 2.5; apply(); } });
+  var sx, sy, drag = false;
+  im.addEventListener('pointerdown', function(e){ drag = true; sx = e.clientX - x; sy = e.clientY - y;
+    im.classList.add('drag'); im.setPointerCapture(e.pointerId); });
+  im.addEventListener('pointermove', function(e){ if (!drag || z === 1) return; x = e.clientX - sx; y = e.clientY - sy; apply(); });
+  im.addEventListener('pointerup', function(){ drag = false; im.classList.remove('drag'); });
+  function onKey(e){
+    if (!v.classList.contains('on')) return;
+    if (e.key === 'Escape') close(); else if (e.key === '+' || e.key === '=') zoom(1.4); else if (e.key === '-') zoom(1/1.4);
+  }
+  D.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey);
+})();
+</script></body></html>"""
+    page = page.replace("__W__", str(int(width))).replace("__H__", str(height)) \
+               .replace("__M__", mime).replace("__K__", key).replace("__B__", b64)
+    components.html(page, height=height + 4, width=int(width) + 4)
 
 
 def render_message_images(conv_id, idx, msg):
@@ -3518,7 +3587,7 @@ def render_message_images(conv_id, idx, msg):
     for n, img in enumerate(msg.get("images") or []):
         tag = f"{conv_id[:8]}_{idx}_{msg_tag}_{n}"
         is_founder = img.get("kind") == "founder"
-        width = _display_width(img["data"], max_w=260, max_h=260) if is_founder else _display_width(img["data"])
+        width = _display_width(img["data"], max_w=420, max_h=460) if is_founder else _display_width(img["data"])
 
         if role == "assistant":
             ext = {"image/png": "png", "image/webp": "webp"}.get(img.get("mime"), "jpg")
