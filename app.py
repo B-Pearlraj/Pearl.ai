@@ -4733,7 +4733,7 @@ _IDENTITY_PATTERNS = [
     r"\bwho\s+(are|r)\s+(you|u)\b",
     r"\bwho\s+(is|are)\s+(you|this)\b",
     r"\bwho\s+(made|created|built|developed|designed|trained|owns|invented|programmed)\s+(you|u)\b",
-    r"\bwho\s+is\s+(your|the)\s+(founder|creator|owner|developer|maker|boss)\b",
+    r"\bwho\s+is\s+(your|the)\s+(founder|creator|owner|developer|maker|boss)\b(?!\s+of\s+(?!pearl|peal|this|you))",
     r"\b(founder|creator|owner)\s+of\s+(pearl|this)\b",
     r"\b(introduce|tell\s+me\s+about)\s+yourself\b",
     r"\bwhat\s+(are|is)\s+(you|pearl)\b\s*\??$",
@@ -4779,6 +4779,51 @@ def identity_language(text):
     return "en"
 
 
+# Founder questions in any wording: founder / creator / crafted / created ...
+_ME = (r"(?:pea?r?l(?:\s*\.?\s*ai)?|perl(?:\s*\.?\s*ai)?|you|u|yours?|yourself|un|unga|"
+       r"this\s+(?:app|ai|bot|chat\s*bot|assistant|site|website|project))")
+_ROLE = r"(?:co-?founder|founder\w*|foun?d?er|creator|maker|owner|developer|author|boss|ceo)"
+_MADE = (r"(?:made|make|created?|crafted|craft|built|build|developed|develop|designed|design|"
+         r"invented|programmed|trained|founded|owns?|launched)")
+_FOUNDER_RE = [re.compile(p, re.IGNORECASE) for p in (
+    # "pearl.ai founder", "your creator", "founder of yours"
+    rf"\b{_ME}(?:'s)?\s+(?:\w+\s+)?{_ROLE}\b",
+    rf"\b{_ROLE}\s+(?:of|for|behind)\s+(?:the\s+)?{_ME}(?!\w)",
+    # "who created / crafted / built you"
+    rf"\bwho\b.{{0,20}}\b{_MADE}\s+(?:this\s+)?{_ME}(?!\w)",
+    # "you were created by?", "pearl ai was crafted by whom"
+    rf"\b{_ME}\b.{{0,20}}\b{_MADE}\s+by\b",
+    rf"\bwho\b.{{0,15}}\b(?:behind)\s+{_ME}(?!\w)",
+    # short generic forms: "who is the founder", "show founder photo"
+    rf"^(?:who(?:'s|\s+is)?\s+)?(?:the\s+)?{_ROLE}(?:\s+(?:photo|pic|picture|image|name|details))?\s*[?.!]*$",
+    rf"^(?:show|see|i\s+want\s+to\s+see)\s+(?:me\s+)?(?:the\s+|your\s+)?{_ROLE}\b(?!\s+of\b)",
+    r"\bwho\s+is\s+(?:the\s+)?(?:of\s+)(?:this|yours?|pearl)\b",   # typo: "who is the of this"
+    r"\b(?:who\s+is|about|show|see|photo\s+of|pic\s+of)\b.{0,20}\bmuthu\s*raj\b",
+    r"^muthu\s*raj\s*[?.!]*$",
+)]
+# Follow-ups that only make sense right after talking about the founder
+_FOLLOWUP_RE = re.compile(
+    r"\b(?:who\s+is\s+(?:he|that|him)|(?:see|show)\s+(?:me\s+)?(?:him|his)|"
+    r"(?:his|him)\b.{0,15}\b(?:photo|pic|picture|image|face)|(?:photo|pic|picture|image|face)\s+of\s+him|"
+    r"how\s+does\s+he\s+look|tell\s+me\s+(?:more\s+)?about\s+him)\b"
+    r"|^(?:show\s+(?:me\s+)?)?(?:the\s+)?(?:photo|pic|picture|image)\s*[?.!]*$",
+    re.IGNORECASE,
+)
+
+
+def is_founder_question(text, earlier=()):
+    """True when the person asks about who is behind Pearl.AI."""
+    t = " ".join((text or "").lower().split())
+    if not t or len(t.split()) > 16:
+        return False
+    if any(rx.search(t) for rx in _FOUNDER_RE):
+        return True
+    if _FOLLOWUP_RE.search(t):
+        recent = " ".join(str(m.get("content") or "") for m in list(earlier)[-4:]).lower()
+        return "muthuraj" in recent or "முத்துராஜ்" in recent
+    return False
+
+
 def is_identity_question(text):
     """Short messages asking Pearl's name / maker / founder."""
     t = (text or "").strip().lower()
@@ -4813,7 +4858,10 @@ def generate_reply(conv, prompt, placeholder, images=None, voice=None):
     images = list(images or [])
 
     # "What is your name?" / "Who made you?" -> Pearl.AI by Muthuraj + his picture
-    if not images and is_identity_question(prompt):
+    if not images and (
+        is_identity_question(prompt)
+        or is_founder_question(prompt, conv.get("messages", [])[:-1])
+    ):
         reset_thread(conv)   # the agent's memory does not contain this turn
         photo = founder_image()
         return (
