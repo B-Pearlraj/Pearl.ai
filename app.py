@@ -6,7 +6,8 @@ import html as htmllib
 import uuid
 import inspect
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+import random
 import os
 
 import copy
@@ -4203,19 +4204,81 @@ with st.sidebar:
 # MAIN HEADER
 # ============================================================
 
+# ============================================================
+# CHRISTMAS + NEW YEAR THEME  (on by itself from 1 Dec to 7 Jan)
+# ============================================================
+
+def festive_greeting():
+    """(title, line) for the season, or None outside it. Uses India time."""
+    now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    if now.month == 12:
+        return ("Season\u2019s greetings from Pearl.Ai",
+                f"Merry Christmas and a happy New Year {now.year + 1} \U0001F384")
+    if now.month == 1 and now.day <= 7:
+        return (f"Happy New Year {now.year}!",
+                "Pearl.Ai wishes you a bright year ahead \U0001F386")
+    return None
+
+
+@st.cache_data(show_spinner=False)
+def festive_markup():
+    """Falling snow, a snow cap on the message box, a gold greeting."""
+    rnd = random.Random(25)          # same pattern on every rerun
+    flakes = []
+    for _ in range(55):
+        size, dur = rnd.uniform(2, 6), rnd.uniform(9, 22)
+        flakes.append(
+            f'<i style="left:{rnd.uniform(0, 100):.1f}%;width:{size:.1f}px;height:{size:.1f}px;'
+            f'opacity:{rnd.uniform(.25, .85):.2f};animation-duration:{dur:.1f}s;'
+            f'animation-delay:-{rnd.uniform(0, dur):.1f}s;--drift:{rnd.uniform(-60, 60):.0f}px"></i>'
+        )
+    cap = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 24' "
+           "preserveAspectRatio='none'><path fill='%23eef4ff' d='M0 20 C0 8 30 8 70 7 C160 3 230 11 330 7 "
+           "C430 3 520 10 610 5 C690 1 800 2 800 20 C740 15 690 19 620 16 C520 13 470 20 370 17 "
+           "C270 14 200 21 110 17 C60 15 30 18 0 20 Z'/></svg>")
+    css = (
+        "<style>"
+        ".pearl-snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:999}"
+        ".pearl-snow i{position:absolute;top:-10px;border-radius:50%;background:#fff;"
+        "animation:pearl-fall linear infinite}"
+        "@keyframes pearl-fall{to{transform:translate(var(--drift),105vh)}}"
+        'div[data-testid="stChatInput"] > div{position:relative!important;overflow:visible!important;margin-top:8px}'
+        'div[data-testid="stChatInput"] > div::after{content:"";position:absolute;left:-2px;right:-2px;'
+        f'top:-12px;height:22px;pointer-events:none;z-index:5;background:url("{cap}") center/100% 100% no-repeat}}'
+        ".pearl-hero-title.festive{background:linear-gradient(90deg,#ff6b6b,#ffd166,#6ee7a8);"
+        "-webkit-background-clip:text;background-clip:text;color:transparent!important;"
+        "-webkit-text-fill-color:transparent}"
+        "@media (prefers-reduced-motion:reduce){.pearl-snow{display:none}}"
+        "</style>"
+    )
+    return css + '<div class="pearl-snow" aria-hidden="true">' + "".join(flakes) + "</div>"
+
+
+_greeting = festive_greeting()
+if _greeting and not st.sidebar.toggle("\u2744\ufe0f Festive theme", value=True, key="festive_on"):
+    _greeting = None
+
+_hero_title, _hero_line = _greeting or (
+    "Welcome to Pearl.Ai",
+    "AI assistant for research, technical guidance, and professional inquiries.",
+)
+
 st.markdown(
-    """
+    f"""
     <div class="pearl-hero">
       <div class="pearl-orb-hero"></div>
       <div>
-        <p class="pearl-hero-title">Welcome to Pearl.Ai</p>
-        <p class="pearl-hero-tagline">AI assistant for research, technical guidance, and professional inquiries.</p>
+        <p class="pearl-hero-title{' festive' if _greeting else ''}">{_hero_title}</p>
+        <p class="pearl-hero-tagline">{_hero_line}</p>
       </div>
     </div>
     <br>
     """,
     unsafe_allow_html=True,
 )
+if _greeting:
+    with st.container(key="micguard_festive"):
+        st.markdown(festive_markup(), unsafe_allow_html=True)
 
 
 # ============================================================
