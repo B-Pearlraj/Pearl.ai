@@ -3485,7 +3485,7 @@ def show_sharp_image(data, mime, width, key):
 
     page = """<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;padding:0;background:transparent;overflow:hidden}
-#t{display:block;border-radius:18px;cursor:zoom-in;
+#t{display:block;box-sizing:border-box;border-radius:18px;cursor:zoom-in;
    border:1px solid rgba(148,163,184,.18);box-shadow:0 10px 30px rgba(0,0,0,.35);
 }
 </style></head><body>
@@ -3572,7 +3572,24 @@ html,body{margin:0;padding:0;background:transparent;overflow:hidden}
 </script></body></html>"""
     page = page.replace("__W__", str(int(width))).replace("__H__", str(height)) \
                .replace("__M__", mime).replace("__K__", key).replace("__B__", b64)
-    components.html(page, height=height + 4, width=int(width) + 4)
+    # The frame follows the picture's shape, so it shrinks cleanly on phones
+    w = int(width)
+    with st.container(key=key):
+        st.markdown(
+            f"""<style>
+.st-key-{key}, .st-key-{key} [data-testid="stElementContainer"]:has(iframe){{
+  width:min({w}px, calc(100vw - 86px)) !important; max-width:100% !important;
+  height:auto !important; min-height:0 !important; flex:0 0 auto !important; gap:0 !important;
+}}
+.st-key-{key} iframe{{
+  display:block; width:100% !important; height:auto !important;
+  aspect-ratio:{iw} / {ih};
+}}
+.st-key-{key} [data-testid="stElementContainer"]:has(style){{display:none}}
+</style>""",
+            unsafe_allow_html=True,
+        )
+        components.html(page, height=height, width=w)
 
 
 def render_message_images(conv_id, idx, msg):
