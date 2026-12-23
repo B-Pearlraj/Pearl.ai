@@ -7,7 +7,6 @@ import uuid
 import inspect
 import time
 from datetime import datetime, timedelta
-import random
 import os
 
 import copy
@@ -4220,44 +4219,143 @@ def festive_greeting():
     return None
 
 
-@st.cache_data(show_spinner=False)
-def festive_markup():
-    """Falling snow, a snow cap on the message box, a gold greeting."""
-    rnd = random.Random(25)          # same pattern on every rerun
-    flakes = []
-    for _ in range(55):
-        size, dur = rnd.uniform(2, 6), rnd.uniform(9, 22)
-        flakes.append(
-            f'<i style="left:{rnd.uniform(0, 100):.1f}%;width:{size:.1f}px;height:{size:.1f}px;'
-            f'opacity:{rnd.uniform(.25, .85):.2f};animation-duration:{dur:.1f}s;'
-            f'animation-delay:-{rnd.uniform(0, dur):.1f}s;--drift:{rnd.uniform(-60, 60):.0f}px"></i>'
-        )
-    cap = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 24' "
-           "preserveAspectRatio='none'><path fill='%23eef4ff' d='M0 20 C0 8 30 8 70 7 C160 3 230 11 330 7 "
-           "C430 3 520 10 610 5 C690 1 800 2 800 20 C740 15 690 19 620 16 C520 13 470 20 370 17 "
-           "C270 14 200 21 110 17 C60 15 30 18 0 20 Z'/></svg>")
-    css = (
-        "<style>"
-        ".pearl-snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:999}"
-        ".pearl-snow i{position:absolute;top:-10px;border-radius:50%;background:#fff;"
-        "animation:pearl-fall linear infinite}"
-        "@keyframes pearl-fall{to{transform:translate(var(--drift),105vh)}}"
-        'div[data-testid="stChatInput"] > div{position:relative!important;overflow:visible!important;margin-top:8px}'
-        'div[data-testid="stChatInput"] > div::after{content:"";position:absolute;left:-2px;right:-2px;'
-        f'top:-12px;height:22px;pointer-events:none;z-index:5;background:url("{cap}") center/100% 100% no-repeat}}'
-        ".pearl-hero-title.festive{background:linear-gradient(90deg,#ff6b6b,#ffd166,#6ee7a8);"
-        "-webkit-background-clip:text;background-clip:text;color:transparent!important;"
-        "-webkit-text-fill-color:transparent}"
-        "@media (prefers-reduced-motion:reduce){.pearl-snow{display:none}}"
-        "</style>"
+# Runs inside the page itself, so it keeps playing across Streamlit reruns.
+FESTIVE_JS = r"""
+(function(){
+  if (window.__pearlSnow) return;
+  var D = document, c = D.createElement('canvas'), x = c.getContext('2d');
+  c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:999990';
+  D.body.appendChild(c);
+  var W, H, mode = 'off', flakes = [], bits = [], gifts = [], pile = [], santa = null,
+      score = 0, nextSanta = 0, mx = -999, my = -999, vx = 0, down = false, last = 0, STEP = 6;
+  var calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function rnd(a,b){ return a + Math.random()*(b-a); }
+  function size(){
+    var r = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight;
+    c.width = W*r; c.height = H*r; x.setTransform(r,0,0,r,0,0);
+    var n = Math.min(260, Math.round(W/6)); flakes = [];
+    for (var i=0;i<n;i++) flakes.push({x:rnd(0,W), y:rnd(0,H), r:rnd(1,3.6), s:rnd(.4,1.5), p:rnd(0,6), dx:0});
+  }
+  function box(){ var e = D.querySelector('div[data-testid="stChatInput"] > div'); return e && e.getBoundingClientRect(); }
+  function burst(px,py,n,col){
+    for (var i=0;i<n;i++) bits.push({x:px,y:py,vx:rnd(-4,4),vy:rnd(-6,1),r:rnd(1.5,4),life:1,col:col||'#fff'});
+    if (bits.length > 500) bits.splice(0, bits.length-500);
+  }
+  function emoji(t,px,py,sz){ x.font = sz+'px serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText(t,px,py); }
+  function drawPile(){
+    var b = box(); if (!b) return;
+    var n = Math.floor(b.width/STEP);
+    if (pile.length !== n){ pile = []; for (var i=0;i<n;i++) pile.push(rnd(5,9)); }
+    for (var k=0;k<3;k++){ var j = Math.floor(rnd(2,n-2)); if (pile[j] < 22){ pile[j]+=.5; pile[j-1]+=.25; pile[j+1]+=.25; } }
+    for (var m=1;m<n-1;m++) pile[m] += ((pile[m-1]+pile[m+1])/2 - pile[m])*.25;
+    // sweep the snow with the mouse or a finger
+    if (mode === 'game' && Math.abs(my - b.top) < 34 && Math.abs(vx) > 1){
+      var at = Math.floor((mx - b.left)/STEP);
+      for (var q=at-3;q<=at+3;q++) if (q>=0 && q<n && pile[q] > 2){ burst(b.left+q*STEP, b.top-pile[q], 2); pile[q]*=.35; }
+    }
+    x.fillStyle = '#eef4ff'; x.beginPath(); x.moveTo(b.left+6, b.top+4);
+    for (var i2=0;i2<n;i2++){
+      var h = (pile[Math.max(0,i2-1)] + pile[i2]*2 + pile[Math.min(n-1,i2+1)])/4;
+      x.lineTo(b.left+i2*STEP+3, b.top - h*Math.min(1,(Math.min(i2,n-1-i2)+1)/4) + 2);
+    }
+    x.lineTo(b.right-6, b.top+4); x.closePath(); x.fill();
+  }
+  function lights(t){
+    var cols = ['#ff5d5d','#ffd166','#5ee6a8','#6cb8ff','#ff8ad8'];
+    x.strokeStyle = 'rgba(120,200,150,.45)'; x.lineWidth = 1.5; x.beginPath();
+    for (var i=0;i<=W;i+=10) x.lineTo(i, 8 + 14*Math.abs(Math.sin(i/90)));
+    x.stroke();
+    for (var j=20,k=0;j<W;j+=46,k++){
+      x.fillStyle = cols[k%5]; x.shadowColor = cols[k%5]; x.shadowBlur = 8 + 10*Math.abs(Math.sin(t/500+k));
+      x.beginPath(); x.ellipse(j, 16 + 14*Math.abs(Math.sin(j/90)), 4, 6, 0, 0, 7); x.fill();
+    }
+    x.shadowBlur = 0;
+  }
+  function game(t){
+    var b = box(), ground = b ? b.top - 16 : H - 110;
+    if (!santa && t > nextSanta){ var dir = Math.random()<.5?1:-1;
+      santa = {x: dir>0?-120:W+120, y: rnd(H*.2,H*.42), d:dir, t:0, drop:0}; }
+    if (santa){
+      santa.x += santa.d*(2 + Math.min(score,50)/15); santa.t += .05; santa.drop++;
+      var sy = santa.y + Math.sin(santa.t)*18;
+      x.save(); x.translate(santa.x, sy); x.scale(-santa.d, 1);
+      emoji('\uD83E\uDD8C', -58, -4, 38); emoji('\uD83E\uDD8C', -22, 4, 38);
+      emoji('\uD83D\uDEF7', 30, 10, 46); emoji('\uD83C\uDF85', 30, -16, 40); x.restore();
+      if (santa.drop % 55 === 0) gifts.push({x:santa.x, y:sy, vy:1});
+      if (santa.x < -160 || santa.x > W+160){ santa = null; nextSanta = t + 2500; }
+    }
+    for (var i=gifts.length-1;i>=0;i--){
+      var g = gifts[i]; g.vy = Math.min(2.6, g.vy+.03); g.y += g.vy; emoji('\uD83C\uDF81', g.x, g.y, 34);
+      if (Math.hypot(g.x-mx, g.y-my) < 30){ score++; burst(g.x,g.y,18,'#ffd166'); gifts.splice(i,1); }
+      else if (g.y > ground){ burst(g.x,ground,10); gifts.splice(i,1); }
+    }
+    var best = +(localStorage.getItem('pearlBest')||0);
+    if (score > best){ best = score; localStorage.setItem('pearlBest', best); }
+    x.font = '600 14px sans-serif'; x.textAlign='center'; x.fillStyle = '#ffe8a3';
+    x.fillText('\uD83C\uDF81 ' + score + '   \u2022   Best ' + best, W/2, ground-34);
+    x.fillStyle = 'rgba(226,232,240,.75)'; x.font = '12px sans-serif';
+    x.fillText('Catch Santa\u2019s gifts \u2022 sweep the snow \u2022 tap to throw snowballs', W/2, ground-14);
+    emoji('\uD83C\uDF84', b ? b.left+34 : 40, ground-18, 46); emoji('\u26C4', b ? b.right-34 : W-40, ground-16, 42);
+  }
+  function loop(t){
+    requestAnimationFrame(loop);
+    if (t - last < 15) return; last = t;
+    x.clearRect(0,0,W,H);
+    if (mode === 'off') return;
+    for (var i=0;i<flakes.length;i++){
+      var f = flakes[i]; f.p += .015; f.y += f.s; f.x += Math.sin(f.p)*.4 + f.dx; f.dx *= .94;
+      var ddx = f.x-mx, ddy = f.y-my, d = ddx*ddx+ddy*ddy;
+      if (mode === 'game' && d < 8100){ f.dx += ddx/(d+200)*9; f.y += ddy/(d+200)*9; }
+      if (f.y > H+5){ f.y = -5; f.x = rnd(0,W); } if (f.x > W+5) f.x = -5; if (f.x < -5) f.x = W+5;
+      x.globalAlpha = mode === 'game' ? .85 : .45; x.fillStyle = '#fff';
+      x.beginPath(); x.arc(f.x, f.y, f.r, 0, 7); x.fill();
+    }
+    x.globalAlpha = 1;
+    lights(t); drawPile();
+    if (mode === 'game') game(t);
+    for (var k=bits.length-1;k>=0;k--){
+      var p = bits[k]; p.vy += .25; p.x += p.vx; p.y += p.vy; p.life -= .022;
+      if (p.life <= 0){ bits.splice(k,1); continue; }
+      x.globalAlpha = p.life; x.fillStyle = p.col; x.beginPath(); x.arc(p.x,p.y,p.r,0,7); x.fill();
+    }
+    x.globalAlpha = 1; vx *= .8;
+  }
+  function move(e){ vx = e.clientX - mx; mx = e.clientX; my = e.clientY; }
+  D.addEventListener('pointermove', move, {passive:true});
+  D.addEventListener('pointerdown', function(e){
+    mx = e.clientX; my = e.clientY;
+    if (mode !== 'game' || e.target.closest('button,input,textarea,a,summary,label,[data-testid="stSidebar"]')) return;
+    burst(mx, my, 34);
+  });
+  D.addEventListener('touchmove', function(e){ move(e.touches[0]); }, {passive:true});
+  window.addEventListener('resize', size);
+  size(); if (!calmMotion) requestAnimationFrame(loop);
+  window.__pearlSnow = { set: function(m){ if (m !== 'game'){ santa = null; gifts = []; } else if (mode !== 'game'){ score = 0; nextSanta = 0; } mode = m; } };
+})();
+"""
+
+FESTIVE_CSS = """<style>
+.pearl-hero-title.festive{font-size:clamp(1.4rem,3.4vw,2.2rem)!important;
+background:linear-gradient(90deg,#ff6b6b,#ffd166,#6ee7a8,#ffd166,#ff6b6b);background-size:200% 100%;
+animation:pearl-shine 6s linear infinite;-webkit-background-clip:text;background-clip:text;
+color:transparent!important;-webkit-text-fill-color:transparent}
+@keyframes pearl-shine{to{background-position:200% 0}}
+</style>"""
+
+
+def play_festive(mode):
+    """mode: 'game' (empty chat), 'calm' (chatting) or 'off' (outside the season)."""
+    loader = (
+        "var P = window.parent, D = P.document;"
+        "if (!P.__pearlSnow){var s = D.createElement('script'); s.textContent = "
+        + json.dumps(FESTIVE_JS) + "; D.head.appendChild(s);}"
+        "if (P.__pearlSnow) P.__pearlSnow.set(" + json.dumps(mode) + ");"
     )
-    return css + '<div class="pearl-snow" aria-hidden="true">' + "".join(flakes) + "</div>"
+    with st.container(key="micguard_festive"):
+        run_page_script(loader)
 
 
 _greeting = festive_greeting()
-if _greeting and not st.sidebar.toggle("\u2744\ufe0f Festive theme", value=True, key="festive_on"):
-    _greeting = None
-
 _hero_title, _hero_line = _greeting or (
     "Welcome to Pearl.Ai",
     "AI assistant for research, technical guidance, and professional inquiries.",
@@ -4277,8 +4375,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 if _greeting:
-    with st.container(key="micguard_festive"):
-        st.markdown(festive_markup(), unsafe_allow_html=True)
+    st.markdown(FESTIVE_CSS, unsafe_allow_html=True)
 
 
 # ============================================================
@@ -5077,6 +5174,13 @@ with chat_container:
 # ============================================================
 # NEW MESSAGE FROM THE CHAT BOX
 # ============================================================
+
+# Snow game on an empty chat; quiet snowfall once the chatting starts
+play_festive(
+    "off" if not _greeting
+    else "calm" if (active_conv["messages"] or prompt or attached_files)
+    else "game"
+)
 
 if prompt or attached_files:
 
