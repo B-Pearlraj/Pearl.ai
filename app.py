@@ -4316,7 +4316,8 @@ FESTIVE_JS = r"""
     if (!santa && t > nextSanta) santa = newSanta(small);
     if (santa){
       santa.x += santa.d*santa.v*fast; santa.gone += santa.v*fast;
-      var sy = Math.max(50, Math.min(floor-80, santa.base + santa.gone*santa.slope + Math.sin(santa.gone/55)*santa.amp)), sz = small ? 28 : 36;
+      var hr = D.querySelector('.pearl-hero'), top = hr ? hr.getBoundingClientRect().bottom + 30 : 140;
+      var sy = Math.max(top, Math.min(floor-80, santa.base + santa.gone*santa.slope + Math.sin(santa.gone/55)*santa.amp)), sz = small ? 28 : 36;
       x.save(); x.translate(santa.x, sy); x.scale(-santa.d, 1); x.fillStyle = '#fff';
       text('\uD83E\uDD8C', -sz, 2, sz*.8); text('\uD83D\uDEF7', 10, 8, sz); text('\uD83C\uDF85', 10, -12, sz); x.restore();
       if (--santa.wait <= 0 && santa.x > 20 && santa.x < W-20){
@@ -4330,8 +4331,8 @@ FESTIVE_JS = r"""
     items = items.filter(function(it){
       it.y += it.v; x.fillStyle = '#fff';
       if (it.face){
-        x.save(); x.beginPath(); x.ellipse(it.x,it.y,31,39,0,0,7); x.clip(); x.drawImage(face,it.x-32,it.y-40,64,80); x.restore();
-        x.strokeStyle = '#f8d77e'; x.lineWidth = 2.5; x.beginPath(); x.ellipse(it.x,it.y,32,40,0,0,7); x.stroke();
+        x.save(); x.beginPath(); x.arc(it.x,it.y,34,0,7); x.clip(); x.drawImage(face,it.x-34,it.y-34,68,68); x.restore();
+        x.strokeStyle = '#f8d77e'; x.lineWidth = 2.5; x.beginPath(); x.arc(it.x,it.y,35,0,7); x.stroke();
       } else text(it.e, it.x, it.y, small ? 28 : 34);
       return it.y < floor;
     });
@@ -4378,13 +4379,14 @@ FESTIVE_JS = r"""
 """
 
 FESTIVE_CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap');
-.pearl-hero-title.festive{font-family:'Space Grotesk',sans-serif!important;font-weight:700!important;
-  font-size:clamp(1.35rem,3vw,2rem)!important;line-height:1.3!important;color:#f4f7ff!important;
-  -webkit-text-fill-color:#f4f7ff!important;background:none!important}
-.pearl-hero-title.festive b{background:linear-gradient(90deg,#8ab4ff,#38d5f0);-webkit-background-clip:text;
-  background-clip:text;-webkit-text-fill-color:transparent}
-.pearl-hero-tagline.festive{font-size:clamp(.85rem,1.8vw,1.02rem)!important}
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Cormorant+Garamond:ital,wght@1,600&display=swap');
+.pearl-hero-title.festive{font-family:'Cinzel',Georgia,serif!important;font-weight:700!important;
+  font-size:clamp(1.4rem,3.4vw,2.35rem)!important;line-height:1.3!important;letter-spacing:1px;
+  background:linear-gradient(180deg,#fff3c4 0%,#f4cf6a 45%,#c9962c 75%,#f7dc8a 100%)!important;
+  -webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;
+  -webkit-text-fill-color:transparent!important;filter:drop-shadow(0 2px 8px rgba(244,207,106,.3))}
+.pearl-hero-tagline.festive{font-family:'Cormorant Garamond',Georgia,serif!important;font-style:italic;
+  font-weight:600;color:#f1dca0!important;font-size:clamp(1.1rem,2.3vw,1.45rem)!important}
 .pearl-plain-only{display:none}
 body.pearl-plain .pearl-fest-only{display:none}
 body.pearl-plain .pearl-plain-only{display:block}
@@ -4393,7 +4395,7 @@ body.pearl-plain .pearl-plain-only{display:block}
 
 @st.cache_data(show_spinner=False)
 def festive_face():
-    """Face-PTS.png, trimmed to 4:5 for the oval bonus in the game."""
+    """Face-PTS.png, trimmed to a square for the round bonus in the game."""
     try:
         import io
         from PIL import Image
@@ -4401,9 +4403,10 @@ def festive_face():
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Face-PTS.png")
         im = Image.open(path).convert("RGB")
         w, h = im.size
-        half_w, half_h, cx, cy = int(w * .34), int(w * .425), w // 2, int(h * .47)
+        half_w = half_h = int(w * .36)
+        cx, cy = w // 2, int(h * .45)
         out = io.BytesIO()
-        im.crop((cx - half_w, cy - half_h, cx + half_w, cy + half_h)).resize((192, 240)).save(out, "JPEG", quality=90)
+        im.crop((cx - half_w, cy - half_h, cx + half_w, cy + half_h)).resize((192, 192)).save(out, "JPEG", quality=90)
         return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
     except Exception:
         return ""
@@ -4432,8 +4435,8 @@ if _greeting:
     _year = (datetime.utcnow() + timedelta(hours=5, minutes=30, days=31)).year
     _hero_text = (
         '<div class="pearl-fest-only">'
-        '<p class="pearl-hero-title festive">Season\u2019s Greetings from <b>Pearl.Ai</b></p>'
-        f'<p class="pearl-hero-tagline festive">Wishing you a Merry Christmas &amp; a Happy New Year {_year}</p>'
+        '<p class="pearl-hero-title festive">Season\u2019s Greetings</p>'
+        f'<p class="pearl-hero-tagline festive">Merry Christmas &amp; Happy New Year {_year}</p>'
         f'</div><div class="pearl-plain-only">{_plain}</div>'
     )
 else:
