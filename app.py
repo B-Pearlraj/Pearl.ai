@@ -4231,7 +4231,7 @@ FESTIVE_JS = r"""
     'background:rgba(17,24,45,.92);color:#f8edd0;font:500 13px sans-serif;cursor:pointer').replace(/;/g, ' !important;') + ' !important;display:none';
   D.body.appendChild(c); D.body.appendChild(btn);
   var W, H, on = localStorage.getItem('pearlFestive') !== 'off', mode = 'off', flakes = [], items = [], bits = [], pops = [], pile = [],
-      santa = null, nextSanta = 0, nextFace = 0, face = new Image(), score = 0, level = 1, last = 0, mx = -999, my = -999, STEP = 8, ball = null, balls = [];
+      santa = null, nextSanta = 0, nextFace = 0, face = new Image(), score = 0, level = 1, last = 0, mx = -999, my = -999, STEP = 8;
   var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var KINDS = [['\uD83C\uDF81',10],['\uD83C\uDF81',10],['\uD83C\uDF84',15],['\uD83D\uDD14',10],['\u2B50',20],['\uD83C\uDF6C',5],
                ['\uD83E\uDDB4',-10],['\uD83D\uDC5E',-10],['\uD83D\uDCA3',0],['\uD83D\uDCA3',0]];
@@ -4243,7 +4243,7 @@ FESTIVE_JS = r"""
     D.body.classList.toggle('pearl-plain', !on);
     D.body.classList.toggle('pearl-game', live());
   }
-  function reset(){ santa = null; items = []; bits = []; pops = []; pile = []; ball = null; balls = []; score = 0; level = 1; nextSanta = 0; nextFace = 0; x.clearRect(0,0,W,H); }
+  function reset(){ santa = null; items = []; bits = []; pops = []; pile = []; score = 0; level = 1; nextSanta = 0; nextFace = 0; x.clearRect(0,0,W,H); }
   btn.onclick = function(){ on = !on; localStorage.setItem('pearlFestive', on ? 'on' : 'off'); reset(); label(); };
   function size(){
     var r = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight;
@@ -4259,30 +4259,20 @@ FESTIVE_JS = r"""
     var n = Math.max(2, Math.floor((b.width-24)/STEP)+1);
     if (pile.length !== n){ pile = []; for (var i=0;i<n;i++) pile.push(rnd(4,5)); }
     for (var i=0;i<n;i++) if (pile[i] < 4.6 + .7*Math.sin(i/6)) pile[i] += .012;   // grows back by itself
-    x.fillStyle = '#e9f0ff'; x.beginPath(); x.moveTo(b.left+10, b.top+2);
-    for (var j=0;j<n;j++){
-      var h = (pile[Math.max(0,j-1)] + 2*pile[j] + pile[Math.min(n-1,j+1)])/4;
-      x.lineTo(b.left+12+j*STEP, b.top + 1 - h);
+    var g = x.createLinearGradient(0, b.top-8, 0, b.top+3); g.addColorStop(0,'#ffffff'); g.addColorStop(1,'#cfdcf7');
+    x.fillStyle = g; x.beginPath(); x.moveTo(b.left+10, b.top+2);
+    var px = b.left+12, py = b.top + 1 - pile[0];
+    x.lineTo(px, py);
+    for (var j=1;j<n;j++){
+      var h = (pile[j-1] + 2*pile[j] + pile[Math.min(n-1,j+1)])/4, nx = b.left+12+j*STEP, ny = b.top + 1 - h;
+      x.quadraticCurveTo(px, py, (px+nx)/2, (py+ny)/2); px = nx; py = ny;
     }
-    x.lineTo(b.right-10, b.top+2); x.closePath(); x.fill();
+    x.lineTo(px, py); x.lineTo(b.right-10, b.top+2); x.closePath(); x.fill();
   }
   function wipe(px,py){
     var b = box(); if (!b || Math.abs(py - (b.top-4)) > 26) return;
     var at = Math.round((px - b.left - 12)/STEP);
     for (var q=at-3;q<=at+3;q++) if (pile[q] > .5){ puff(b.left+12+q*STEP, b.top-pile[q], 1, '#e9f0ff'); pile[q] *= .2; }
-  }
-  function drawBall(o){
-    x.fillStyle = '#eef3ff'; x.beginPath(); x.arc(o.x,o.y,o.r,0,7); x.fill();
-    x.fillStyle = 'rgba(150,170,220,.3)'; x.beginPath(); x.arc(o.x+o.r*.22,o.y+o.r*.25,o.r*.6,0,7); x.fill();
-  }
-  function collect(px,py){
-    var b = box(); if (!b || !ball || Math.abs(py - (b.top-4)) > 30) return;
-    var at = Math.round((px - b.left - 12)/STEP);
-    for (var q=at-2;q<=at+2;q++) if (pile[q] > .6){ ball.r = Math.min(24, ball.r + pile[q]*.11); pile[q] = .2; }
-  }
-  function release(){
-    if (!ball) return;
-    if (ball.r > 4) balls.push(ball); ball = null;
   }
   function newSanta(small){
     var d = Math.random()<.5 ? 1 : -1, dive = Math.random()<.35;
@@ -4292,7 +4282,7 @@ FESTIVE_JS = r"""
   function hud(b){
     var cx = b ? b.left + b.width/2 : W/2, top = W < 1100 ? 56 : 10,
         line1 = 'Score ' + score + '   \u00B7   Best ' + (+localStorage.getItem('pearlBest3') || 0) + '   \u00B7   Level ' + level,
-        line2 = 'Tap to score  \u00B7  \uD83D\uDCA3 reset  \u00B7  \uD83E\uDDB4\uD83D\uDC5E minus  \u00B7  Drag box snow = snowball',
+        line2 = 'Tap festive icons to score  \u00B7  \uD83D\uDCA3 resets  \u00B7  \uD83E\uDDB4\uD83D\uDC5E minus',
         max = Math.min(W - 20, 460), fs = 12;
     x.font = fs+'px sans-serif';
     while (x.measureText(line2).width > max - 28 && fs > 9){ fs -= .5; x.font = fs+'px sans-serif'; }
@@ -4354,32 +4344,14 @@ FESTIVE_JS = r"""
       p.y -= .7; p.l -= .016; x.globalAlpha = Math.max(0,p.l); x.fillStyle = p.c;
       x.font = 'bold 18px sans-serif'; x.textAlign = 'center'; x.fillText(p.t,p.x,p.y); x.globalAlpha = 1; return p.l > 0;
     });
-    balls = balls.filter(function(o){
-      o.x += o.vx; o.y += o.vy; o.vy += .45; drawBall(o);
-      var hit = o.y > H - o.r || o.x < o.r || o.x > W - o.r || (b && o.vy > 0 && o.y > b.top - o.r && o.x > b.left && o.x < b.right);
-      if (hit) puff(o.x, o.y, Math.round(o.r*1.6), '#eef3ff');
-      return !hit;
-    });
-    if (ball){ ball.vx *= .85; ball.vy *= .85; drawBall(ball); }
     hud(b);
   }
-  function move(px,py){
-    if (ball){ ball.vx = Math.max(-16, Math.min(16, px - ball.x)); ball.vy = Math.max(-16, Math.min(16, py - ball.y)); ball.x = px; ball.y = py; }
-    mx = px; my = py; if (!live()) return; if (ball) collect(px,py); else wipe(px,py); }
+  function move(px,py){ mx = px; my = py; if (live()) wipe(px,py); }
   D.addEventListener('pointermove', function(e){ move(e.clientX, e.clientY); }, {passive:true});
-  D.addEventListener('touchmove', function(e){ if (ball) e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
-  D.addEventListener('touchend', function(){ release(); mx = my = -999; });
-  D.addEventListener('pointerup', release);
-  D.addEventListener('pointercancel', function(e){ if (e.pointerType !== 'touch') release(); });
-  D.addEventListener('touchstart', function(e){
-    var b = live() && box(); if (b && Math.abs(e.touches[0].clientY - (b.top-4)) < 18) e.preventDefault();
-  }, {passive:false});
+  D.addEventListener('touchmove', function(e){ move(e.touches[0].clientX, e.touches[0].clientY); }, {passive:true});
+  D.addEventListener('touchend', function(){ mx = my = -999; });
   D.addEventListener('pointerdown', function(e){
     if (!live()) return;
-    var bb = box();
-    if (bb && Math.abs(e.clientY - (bb.top-4)) < 18 && e.clientX > bb.left && e.clientX < bb.right){
-      e.preventDefault(); ball = {x:e.clientX, y:e.clientY, r:4, vx:0, vy:0}; collect(e.clientX, e.clientY); return;
-    }
     move(e.clientX, e.clientY);
     if (e.target.closest('button,input,textarea,a,summary,label,[data-testid="stSidebar"]')) return;
     for (var i=items.length-1; i>=0; i--){
@@ -4406,15 +4378,8 @@ FESTIVE_JS = r"""
 """
 
 FESTIVE_CSS = """<style>
-@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,700;1,500&display=swap');
-.pearl-hero-title.festive{font-family:'Bodoni Moda',Didot,Georgia,serif!important;font-weight:700!important;
-  font-size:clamp(1.05rem,2vw,1.25rem)!important;line-height:1.35!important;letter-spacing:.3px;
-  color:#f2c75c!important;-webkit-text-fill-color:#f2c75c!important;background:none!important}
-.pearl-hero-tagline.festive{font-family:'Bodoni Moda',Didot,Georgia,serif!important;font-style:italic;
-  color:#e9dcb8!important;font-size:clamp(.9rem,1.7vw,1.02rem)!important}
-body:not(.pearl-plain) .pearl-hero:has(.pearl-fest-only) .pearl-orb-hero{
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%23c4202f' stroke='%23f4cf6a' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M28 34 14 58l8-3 5 7 9-25z'/%3E%3Cpath d='M36 34l14 24-8-3-5 7-9-25z'/%3E%3Cpath d='M30 28C18 8 3 12 4 24s14 16 26 8z'/%3E%3Cpath d='M34 28C46 8 61 12 60 24s-14 16-26 8z'/%3E%3Crect x='25' y='23' width='14' height='15' rx='5'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat!important;box-shadow:none!important;
-  animation:none!important;border:0!important;border-radius:0!important}
+.pearl-hero-title.festive{background:linear-gradient(90deg,#ff6b6b,#ffd166,#6ee7a8);
+  -webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent}
 body.pearl-game .pearl-hero{margin-top:36px}
 @media (max-width:1099px){body.pearl-game .pearl-hero{margin-top:80px}}
 .pearl-plain-only{display:none}
@@ -4465,8 +4430,8 @@ if _greeting:
     _year = (datetime.utcnow() + timedelta(hours=5, minutes=30, days=31)).year
     _hero_text = (
         '<div class="pearl-fest-only">'
-        '<p class="pearl-hero-title festive">Season\u2019s Greetings from Pearl.Ai</p>'
-        f'<p class="pearl-hero-tagline festive">Merry Christmas &amp; a Happy New Year {_year}</p>'
+        '<p class="pearl-hero-title festive">Season\u2019s greetings from Pearl.Ai</p>'
+        f'<p class="pearl-hero-tagline festive">Merry Christmas and a happy New Year {_year} \U0001F384</p>'
         f'</div><div class="pearl-plain-only">{_plain}</div>'
     )
 else:
