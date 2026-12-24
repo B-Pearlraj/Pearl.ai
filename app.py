@@ -4378,8 +4378,15 @@ FESTIVE_JS = r"""
 """
 
 FESTIVE_CSS = """<style>
-.pearl-hero-title.festive{background:linear-gradient(90deg,#ff6b6b,#ffd166,#6ee7a8);
-  -webkit-background-clip:text;background-clip:text;color:transparent!important;-webkit-text-fill-color:transparent}
+@import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700&display=swap');
+.pearl-hero-title.festive{font-family:'Bodoni Moda',Didot,Georgia,serif!important;font-weight:700!important;
+  width:fit-content;letter-spacing:.3px;
+  background:linear-gradient(110deg,#b8862b 0%,#f2c75c 30%,#fff6cf 45%,#f2c75c 60%,#b8862b 80%,#f2c75c 100%)!important;
+  background-size:220% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;
+  color:transparent!important;-webkit-text-fill-color:transparent!important;
+  filter:drop-shadow(0 0 6px rgba(242,199,92,.35));animation:pearl-gold 4s linear infinite}
+@keyframes pearl-gold{from{background-position:220% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.pearl-hero-title.festive{animation:none}}
 body.pearl-game .pearl-hero{margin-top:36px}
 @media (max-width:1099px){body.pearl-game .pearl-hero{margin-top:80px}}
 .pearl-plain-only{display:none}
